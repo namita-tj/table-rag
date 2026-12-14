@@ -166,7 +166,12 @@ def ingest_structured(
         if page.blocks:
             ends_page = page.blocks[-1][0] == "table"
 
-    # 2) rows as records with context
+    # 2) rows as records with context. A table that is a single row ("Net pay | 2,573.10")
+    #    has no header: its one row is data, under position-based column names. Treating it
+    #    as a header would leave a table without rows, and its values would be lost.
+    for b in building:
+        if not b.rows and any(clean(c) for c in b.header):
+            b.rows, b.header = [(b.header, b.pages[0])], []
     stored: list[StoredTable] = []
     for t_idx, b in enumerate(x for x in building if x.rows):
         width = max(b.width, *(len(r) for r, _ in b.rows))

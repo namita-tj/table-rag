@@ -88,3 +88,41 @@ def test_helpers():
     spans = split_text(text, 100, 20)
     assert all(e - s <= 100 for s, e in spans) and spans[-1][1] == len(text)
     assert to_markdown([["a", "b|c"], ["1", "2"]]).splitlines()[0] == "| a | b\\|c |"
+
+
+def _pdf_with_tables(path, tables):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle
+
+    story = []
+    for data in tables:
+        table = Table(data)
+        table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)]))
+        story += [table, Spacer(1, 12)]
+    SimpleDocTemplate(str(path), pagesize=A4).build(story)
+    return path
+
+
+def test_single_row_table_is_kept_as_data(tmp_path):
+    path = _pdf_with_tables(
+        tmp_path / "payslip.pdf",
+        [[["Description", "Amount"], ["Base salary", "4,000.00"], ["Income tax", "620.00"]], [["Net pay", "3,380.00"]]],
+    )
+    result = ingest_structured(path)
+    lone = next(t for t in result.tables if t.headers == ["Column 1", "Column 2"])
+    assert [(r.label, r.cells) for r in lone.rows] == [("Net pay", {"Column 1": "Net pay", "Column 2": "3,380.00"})]
+    assert any("Net pay" in c.text and "3,380.00" in c.text for c in result.chunks if c.kind == "row")
+    # the ordinary table still uses its first row as the header
+    normal = next(t for t in result.tables if t.headers == ["Description", "Amount"])
+    assert [r.label for r in normal.rows] == ["Base salary", "Income tax"]
+
+
+def test_single_row_table_is_retrievable(tmp_path):
+    from tablerag.retrieve import BM25
+
+    path = _pdf_with_tables(tmp_path / "slip.pdf", [[["Employee", "Jordan Sample"]], [["Net pay", "3,380.00"]]])
+    result = ingest_structured(path)
+    assert len(result.tables) == 2
+    top, _ = BM25(result.chunks).search("net pay", 1)[0]
+    assert "3,380.00" in top.text and "slip:t2:r1" in top.row_ids  # traceable back to the exact row
