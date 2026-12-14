@@ -139,10 +139,26 @@ flowchart LR
 ### ✅ What it can and can't do
 | Works well | Not yet |
 | --- | --- |
-| Digital PDFs with ruled (grid) tables | Borderless tables, scanned pages, tables as images |
-| Tables split across pages | Merged cells and multi-level headers |
-| Exact counts, totals, maximums, range lookups | Checking the *logic* of a calculation, only its numbers |
-| Answers with document, page and row | A web interface (command line and Python only) |
+| Digital PDFs with ruled (grid) tables | Borderless tables and table-like layouts |
+| Tables split across pages | OCR and scanned-page ingestion |
+| Exact counts, totals, maximums, range lookups | Merged cells and multi-level headers |
+| Answers with document, page and row | Checking the *logic* of a calculation, only its numbers |
+| Required-field and regex validation helpers | A complete IDP extraction-to-review workflow and web UI |
+
+### 🧾 IDP validation and review
+The feature branch also provides small validation helpers for building document-processing workflows:
+
+```python
+from tablerag.idp import validate_patterns, validate_required, review_low_confidence
+
+record = {"invoice_id": "INV-1042", "amount": "1250.00"}
+print(all(r.valid for r in validate_required(record, ("invoice_id", "amount"))))
+print(all(r.valid for r in validate_patterns(record, {"invoice_id": r"INV-\d+"})))
+print(review_low_confidence({"invoice_id": 0.95, "amount": 0.62}))
+```
+
+These helpers validate values and identify fields for human review. They are separate utilities; they are not yet
+integrated into PDF extraction, OCR, the SQLite store, or a web review interface. See [docs/idp.md](docs/idp.md).
 
 ### 💡 What I learned
 - **Row context matters most.** Without the section name on each row, finding the right row drops from 81% to 0%.
@@ -157,11 +173,13 @@ flowchart LR
 | understand the design decisions | [docs/design.md](docs/design.md) |
 | check the raw numbers | `results/` |
 | read the code | `src/tablerag/`, with `bench/` for the benchmarks |
+| use the IDP validation helpers | [docs/idp.md](docs/idp.md), `src/tablerag/idp.py` |
 | run the tests and benchmark | `pip install -e ".[dev]"`, then `pytest` and `python -m tablerag.bench.run` |
 
 Every push runs the tests and a **benchmark gate** that blocks any change that makes the numbers worse.
 
 ### 🌱 What's next
-Checking the logic of calculations, borderless tables and scans, and a small web interface.
+OCR and borderless tables, merged cells and multi-level headers, a complete IDP review workflow, calculation logic,
+and a small web interface.
 
 <div align="center"><sub>build cool things that actually work ♡</sub></div>
