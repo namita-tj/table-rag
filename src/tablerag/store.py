@@ -34,7 +34,7 @@ from tablerag.normalize import parse_number, parse_range, to_base, unit_in_heade
 from tablerag.types import Chunk, IngestResult, StoredRow, StoredTable
 
 # Bump when ingestion or chunking changes, so an old index is rebuilt instead of mixed with new data.
-PIPELINE_VERSION = "1"
+PIPELINE_VERSION = "2"  # 2: single-row tables are kept as data
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
