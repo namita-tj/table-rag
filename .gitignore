@@ -10,3 +10,4 @@ dist/
 benchmarks/data/
 results_*/
 *.db
+data/real/pdfs/
