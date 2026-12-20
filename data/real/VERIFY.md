@@ -1,7 +1,7 @@
-# Verifying questions.draft.jsonl (issue #14)
+# Verifying questions.jsonl (issue #14)
 
-All 50 questions were drafted from the PDF text layer and are `"verified": false`.
-Nothing here is ground truth until a human has checked it against the rendered page.
+All 50 questions were drafted from the PDF text layer and then checked by JJ against the rendered pages (all `"verified": true`).
+
 
 1. `python data/real/fetch.py` (hash mismatch = new revision, page numbers may shift).
 2. For each line: open `pdfs/<doc_id>.pdf` at `page`, find `table_id`, find the row in `expected_row`.
