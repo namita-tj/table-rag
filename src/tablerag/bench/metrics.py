@@ -86,7 +86,7 @@ def chars_until(hits: list[Chunk], is_relevant) -> int | None:  # noqa: ANN001
         if is_relevant(c):
             # count only as much of this chunk as is needed to reach the end of the evidence
             for end in range(min(len(c.text), 200), len(c.text) + 200, 200):
-                if is_relevant(Chunk(c.chunk_id, c.doc_id, c.text[:end])):
+                if is_relevant(Chunk(c.chunk_id, c.doc_id, c.text[:end], c.pages)):
                     return used + min(end, len(c.text))
         used += len(c.text) + 2
     return None
@@ -133,6 +133,27 @@ def number_match(gold: str | float, answer: str, rel_tol: float = 1e-2) -> bool:
         if abs(p * scale - g) <= rel_tol * max(abs(g), 1e-9):
             return True
     return False
+
+
+def real_correct(q: dict, answer: str, rel_tol: float = 1e-2) -> bool:
+    """Real-datasheet scoring: every number in the gold answer appears in the answer (sign ignored for ranges).
+
+    Gold answers without numbers ("P (PDIP)", "not specified") match on the normalised gold text.
+    """
+    gold = numbers_in(str(q["answer"]).replace("±", ""))
+    if not gold:
+        return norm_key(str(q["answer"]).split("(")[0]) in norm_key(answer)
+    got = [abs(x) for x in numbers_in(answer.replace("±", ""))]
+    return all(any(abs(g_ - x) <= rel_tol * max(abs(g_), 1e-9) for x in got) for g_ in map(abs, gold))
+
+
+def real_evidence(c: Chunk, q: dict) -> bool:
+    """A chunk from the right document and page that also holds every number of the gold answer."""
+    if c.doc_id != q["doc_id"] or q["page"] not in c.pages:
+        return False
+    gold = {abs(x) for x in numbers_in(str(q["answer"]).replace("±", ""))}
+    have = [abs(x) for x in numbers_in(c.text.replace("±", ""))]
+    return all(any(abs(g - x) <= 1e-9 + 1e-2 * abs(g) for x in have) for g in gold)
 
 
 def answer_scores(questions: list[dict], answers: list[Answer], correct) -> dict:  # noqa: ANN001
