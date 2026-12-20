@@ -16,8 +16,10 @@ done in code and the model only has to answer.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol
 
 from tablerag.calc import FORMULA_PROMPT, check_formula, fmt
@@ -305,3 +307,81 @@ class HFReader:
                 pad_token_id=self.tok.pad_token_id,
             )
         return [self.tok.decode(o[enc["input_ids"].shape[1] :], skip_special_tokens=True).strip() for o in out]
+
+
+PROVIDERS = {  # name -> (OpenAI-compatible base url, env var holding the key or None)
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    "ollama": ("http://localhost:11434/v1", None),
+}
+
+
+class ChatReader:
+    """Any OpenAI-compatible chat endpoint: free hosted tiers (Groq, Gemini, OpenRouter) or local Ollama.
+
+    Spec is ``provider:model``, e.g. ``groq:llama-3.3-70b-versatile`` or ``ollama:qwen2.5:7b``. Answers are
+    cached on disk by (model, prompt), so an interrupted or repeated run only pays for new prompts.
+    """
+
+    def __init__(self, spec: str, cache_dir: Path | None = None, max_new_tokens: int = 40, pause: float = 2.0):
+        import os
+
+        provider, _, model = spec.partition(":")
+        if provider not in PROVIDERS or not model:
+            raise ValueError(f"reader must look like provider:model with provider in {sorted(PROVIDERS)}, got {spec!r}")
+        self.url, key_env = PROVIDERS[provider]
+        self.key = os.environ.get(key_env, "") if key_env else ""
+        if key_env and not self.key:
+            raise RuntimeError(f"set {key_env} to use {provider}")
+        self.model, self.max_new_tokens, self.pause = model, max_new_tokens, pause
+        self.cache = (
+            cache_dir / f"answers-{provider}-{model.replace(':', '_').replace('/', '_')}.jsonl" if cache_dir else None
+        )
+        self.seen: dict[str, str] = {}
+        if self.cache and self.cache.exists():
+            for line in self.cache.read_text().splitlines():
+                d = json.loads(line)
+                self.seen[d["k"]] = d["v"]
+
+    def _call(self, prompt: str) -> str:
+        import time
+        import urllib.error
+        import urllib.request
+
+        body = json.dumps(
+            {
+                "model": self.model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0,
+                "max_tokens": self.max_new_tokens,
+            }
+        ).encode()
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"}
+        for attempt in range(6):
+            try:
+                req = urllib.request.Request(f"{self.url}/chat/completions", body, headers)
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    return json.load(r)["choices"][0]["message"]["content"].strip()
+            except urllib.error.HTTPError as e:
+                if e.code not in (429, 500, 502, 503):
+                    raise
+                time.sleep(min(60, 5 * 2**attempt))  # free tiers rate-limit: back off
+        raise RuntimeError("provider kept rate-limiting; re-run later, answers so far are cached")
+
+    def generate(self, prompts: list[str]) -> list[str]:
+        import hashlib
+        import time
+
+        out = []
+        for p in prompts:
+            k = hashlib.sha256(f"{self.model}\n{p}".encode()).hexdigest()
+            if k not in self.seen:
+                self.seen[k] = self._call(p)
+                if self.cache:
+                    self.cache.parent.mkdir(parents=True, exist_ok=True)
+                    with self.cache.open("a") as f:
+                        f.write(json.dumps({"k": k, "v": self.seen[k]}) + "\n")
+                time.sleep(self.pause)
+            out.append(self.seen[k])
+        return out

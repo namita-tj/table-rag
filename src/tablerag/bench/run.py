@@ -1,5 +1,6 @@
 """Runs the benchmark: every ingestion method, the same retriever and reader, the same scoring.
 
+    python -m tablerag.bench.run --suite real --methods naive markdown ours --out results/real   # real PDFs
     python -m tablerag.bench.run --suite specqa                       # CPU: ingestion + BM25 retrieval
     python -m tablerag.bench.run --suite specqa t2 --retriever hybrid --reader Qwen/Qwen2.5-3B-Instruct \\
         --methods naive markdown camelot docling ours                 # full run on a GPU (Colab)
@@ -10,13 +11,15 @@ Writes results.json, summary.md and answers.jsonl into --out.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import pickle
 import platform
 import time
 from pathlib import Path
 from typing import Any
 
-from tablerag.answer import HFReader, Reader, answer_questions
+from tablerag.answer import PROVIDERS, ChatReader, HFReader, Reader, answer_questions
 from tablerag.bench.metrics import (
     BUDGETS,
     answer_scores,
@@ -24,6 +27,8 @@ from tablerag.bench.metrics import (
     chunk_has_row,
     ingestion_scores,
     number_match,
+    real_correct,
+    real_evidence,
     retrieval_scores,
     spec_correct,
 )
@@ -74,9 +79,23 @@ def ingester(name: str):  # noqa: ANN201
     raise ValueError(f"unknown method {name!r}")
 
 
-def ingest_all(name: str, pdfs: list[Path]) -> tuple[list[IngestResult], dict]:
+def cached_ingest(name: str, pdf: Path, cache: Path | None) -> IngestResult:
+    """Parse a PDF once per (method, file content); re-runs load the pickle instead."""
     fn = ingester(name)
-    results = [fn(p) for p in pdfs]
+    if cache is None:
+        return fn(pdf)
+    key = hashlib.sha256(pdf.read_bytes()).hexdigest()[:16]
+    f = cache / f"ingest-{name}-{pdf.stem}-{key}.pkl"
+    if f.exists():
+        return pickle.loads(f.read_bytes())  # noqa: S301  (our own cache file)
+    res = fn(pdf)
+    cache.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(pickle.dumps(res))
+    return res
+
+
+def ingest_all(name: str, pdfs: list[Path], cache: Path | None = None) -> tuple[list[IngestResult], dict]:
+    results = [cached_ingest(name, p, cache) for p in pdfs]
     errors = [r.error for r in results if r.error]
     pages = sum(r.pages for r in results) or 1
     return results, {
@@ -105,12 +124,12 @@ def run_suite(
     reader: Reader | None,
     embed_model: Any,
 ) -> dict:
-    scoped = suite == "specqa"
+    scoped = suite in ("specqa", "real")
     out: dict[str, Any] = {}
     gold_rows = [(q["doc_id"], q["evidence"]) for q in questions if q.get("evidence")]
     for method in methods:
         t0 = time.perf_counter()
-        results, ing = ingest_all(method, pdfs)
+        results, ing = ingest_all(method, pdfs, getattr(args, "cache", None))
         chunks = [c for r in results for c in r.chunks]
         tables = [t for r in results for t in r.tables]
         entry: dict[str, Any] = {"ingestion": ing}
@@ -136,6 +155,8 @@ def run_suite(
             if suite == "specqa":
                 ranks.append(chars_until(hits, lambda c, ev=q["evidence"]: chunk_has_row(c, ev)))
                 cross.append(q["cross_page"])
+            elif suite == "real":
+                ranks.append(chars_until(hits, lambda c, q=q: real_evidence(c, q)))
             else:
                 ranks.append(chars_until(hits, lambda c, d=q["doc_id"]: c.doc_id == d))
         entry["retrieval"] = retrieval_scores(ranks)
@@ -144,7 +165,12 @@ def run_suite(
             entry["retrieval_same_page"] = retrieval_scores([r for r, x in zip(ranks, cross, strict=True) if not x])
 
         # answers
-        correct = spec_correct if suite == "specqa" else (lambda q, a: number_match(q["answer"], a))
+        if suite == "specqa":
+            correct = spec_correct
+        elif suite == "real":
+            correct = real_correct
+        else:
+            correct = lambda q, a: number_match(q["answer"], a)  # noqa: E731
         is_ours = method == "ours"
         modes = (
             [
@@ -242,7 +268,7 @@ def to_markdown(results: dict) -> str:
     for suite, block in results["suites"].items():
         meth = {k: v for k, v in block.items() if not k.startswith("_")}
         lines += [
-            f"## {'SpecQA (synthetic datasheets, exact answers)' if suite == 'specqa' else 'T²-RAGBench (FinQA + TAT-DQA, rendered to PDF)'}",
+            f"## {'SpecQA (synthetic datasheets, exact answers)' if suite == 'specqa' else 'Real datasheets (TI, ST; hand-checked questions)' if suite == 'real' else 'T²-RAGBench (FinQA + TAT-DQA, rendered to PDF)'}",
             "",
         ]
         ing = [(m, v["ingestion"]) for m, v in meth.items() if "ingestion" in v and "skipped" not in v]
@@ -261,7 +287,10 @@ def to_markdown(results: dict) -> str:
             lines.append("")
         ret = [(m, v) for m, v in meth.items() if "retrieval" in v]
         if ret:
-            what = "the chunk holding the evidence row" if suite == "specqa" else "a chunk of the right document"
+            what = {
+                "specqa": "the chunk holding the evidence row",
+                "real": "a chunk from the right page that holds the answer numbers",
+            }.get(suite, "a chunk of the right document")
             lines += [
                 f"**Retrieval: is {what} within the first N characters retrieved?**",
                 "",
@@ -324,7 +353,7 @@ def to_markdown(results: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--suite", nargs="+", default=["specqa"], choices=["specqa", "t2"])
+    p.add_argument("--suite", nargs="+", default=["specqa"], choices=["specqa", "t2", "real"])
     p.add_argument(
         "--methods",
         nargs="+",
@@ -333,17 +362,29 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--retriever", default="bm25", choices=["bm25", "dense", "hybrid"])
     p.add_argument("--rerank", default=None, help="cross-encoder to re-order the top 30, e.g. BAAI/bge-reranker-base")
     p.add_argument("--embed-model", default="BAAI/bge-small-en-v1.5")
-    p.add_argument("--reader", default=None, help="Hugging Face model id, e.g. Qwen/Qwen2.5-3B-Instruct")
+    p.add_argument(
+        "--reader",
+        default=None,
+        help="Hugging Face model id (Qwen/Qwen2.5-3B-Instruct) or provider:model "
+        "(groq:llama-3.3-70b-versatile, gemini:..., openrouter:...:free, ollama:qwen2.5:7b)",
+    )
+    p.add_argument(
+        "--cache", type=Path, default=None, help="folder for parsed PDFs and model answers; re-runs reuse it"
+    )
     p.add_argument("--k", type=int, default=30, help="chunks retrieved before the character budget is applied")
     p.add_argument("--context-chars", type=int, default=2000, help="characters of retrieved text the reader sees")
     p.add_argument("--t2-contexts", type=int, default=150, help="contexts per T²-RAGBench subset")
+    p.add_argument("--real", type=Path, default=Path("data/real"), help="folder with pdfs/ and questions.jsonl")
     p.add_argument("--data", type=Path, default=Path("benchmarks/data"))
     p.add_argument("--out", type=Path, default=Path("benchmarks/results"))
     args = p.parse_args(argv)
 
     from tablerag.bench.specqa import build_specqa
 
-    reader = HFReader(args.reader) if args.reader else None
+    reader: Reader | None = None
+    if args.reader:
+        is_api = args.reader.partition(":")[0] in PROVIDERS
+        reader = ChatReader(args.reader, args.cache) if is_api else HFReader(args.reader)
     embed_model: Any = args.embed_model
     if args.retriever != "bm25":
         from sentence_transformers import SentenceTransformer
@@ -371,6 +412,10 @@ def main(argv: list[str] | None = None) -> int:
     for suite in args.suite:
         if suite == "specqa":
             pdfs, questions = build_specqa(args.data / "specqa")
+        elif suite == "real":
+            pdfs = sorted((args.real / "pdfs").glob("*.pdf"))
+            questions = [json.loads(line) for line in (args.real / "questions.jsonl").read_text().splitlines() if line]
+            questions = [q for q in questions if q.get("verified")]
         else:
             from tablerag.bench.t2rag import build_t2, load_t2
 
