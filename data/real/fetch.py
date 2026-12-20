@@ -2,7 +2,7 @@
 
 The PDFs are vendor-copyrighted and are not committed. Hashes are for the revisions the
 questions were written against; a mismatch means the vendor published a new revision, so
-page numbers in questions.draft.jsonl may be off.
+page numbers in questions.jsonl may be off.
 """
 
 import hashlib
