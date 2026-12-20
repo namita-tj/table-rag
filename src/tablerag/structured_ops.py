@@ -242,12 +242,17 @@ def count_rows(query: str, tables: list[StoredTable]) -> OpResult | None:
     return OpResult(str(len(rows)), "count_where", rows, t.table_id, f"{len(rows)} rows where {why}")
 
 
+_EXTREMUM_WORDS = frozenset(
+    ["max", "maximum", "min", "minimum", "highest", "lowest", "largest", "smallest", "most", "least", "greatest"]
+)
+
+
 def extreme(query: str, tables: list[StoredTable]) -> OpResult | None:
     is_max, is_min = bool(_MAX.search(query)), bool(_MIN.search(query))
     if is_max == is_min:
         return None
     t = _main_table(query, tables)
-    if t is None:
+    if t is None or not covers(query, t, 0.6):
         return None
     q = set(tokenize(query)) | ({"max", "maximum"} if is_max else {"min", "minimum"})
     candidates: list[tuple[int, str, list[tuple[float, StoredRow]]]] = []
@@ -265,7 +270,11 @@ def extreme(query: str, tables: list[StoredTable]) -> OpResult | None:
             name = h
             if parse_range(t.rows[0].cells.get(h, "")):
                 name = f"{'max' if is_max else 'min'} {h}"
-            candidates.append((len(q & set(tokenize(name))), h, vals))
+            # the column must be named by the question itself: the word "maximum" alone also
+            # matches a column called "Max." and made "maximum voltage on the BOOT pin" a column scan
+            named = set(tokenize(query)) - _EXTREMUM_WORDS
+            if named & set(tokenize(h)):
+                candidates.append((len(q & set(tokenize(name))), h, vals))
     if not candidates:
         return None
     candidates.sort(key=lambda c: -c[0])
@@ -416,6 +425,31 @@ def names_a_row(query: str, tables: list[StoredTable]) -> bool:
     )
 
 
+_NUMBERS_ONLY = re.compile(r"^[-+±–−]?\d+(?:[.,]\d+)?(?:\s+[-+±–−]?\d+(?:[.,]\d+)?)+$")
+
+
+def is_reliable(table: StoredTable) -> bool:
+    """False for tables whose columns were not recovered: a header named "Column 3", or a
+    cell like "-0.3 30" where MIN and MAX ended up in one cell. Computing on those picks the
+    wrong cell and answers confidently, so the reader gets the text instead."""
+    if any(re.fullmatch(r"Column \d+(?: \(\d+\))?", h) for h in table.headers):
+        return False
+    return not any(_NUMBERS_ONLY.match(v) for r in table.rows for v in r.cells.values())
+
+
+def covers(query: str, table: StoredTable, share: float = 0.5) -> bool:
+    """True if at least ``share`` of the question's content words occur in the table (headers,
+    context, caption or row text). A question about "the BOOT pin" is not about a table whose
+    text never mentions BOOT, however well "maximum voltage" fits one of its columns."""
+    words = set(tokenize(query)) - _EXTREMUM_WORDS
+    if not words:
+        return True
+    vocab = set(tokenize(f"{table.context} {table.title} {' '.join(table.headers)}"))
+    for r in table.rows:
+        vocab.update(tokenize(" ".join(r.cells.values())))
+    return len(words & vocab) / len(words) >= share
+
+
 def try_structured(query: str, tables: list[StoredTable]) -> OpResult | None:
     """Answers with the one operation the question asks for, or None.
 
@@ -423,7 +457,7 @@ def try_structured(query: str, tables: list[StoredTable]) -> OpResult | None:
     counting, a total or mean only by aggregating. If that operation cannot answer cleanly,
     no other operation gets a turn, so "how many stages have a maximum speed above X" can
     never come back as the maximum speed."""
-    linked = link_tables(query, tables)
+    linked = link_tables(query, [t for t in tables if is_reliable(t)])
     if not linked or names_a_row(query, linked):
         return None
     q = clean(query)

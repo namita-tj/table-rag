@@ -126,3 +126,43 @@ def test_single_row_table_is_retrievable(tmp_path):
     assert len(result.tables) == 2
     top, _ = BM25(result.chunks).search("net pay", 1)[0]
     assert "3,380.00" in top.text and "slip:t2:r1" in top.row_ids  # traceable back to the exact row
+
+
+def test_blank_label_cells_inherit_the_row_above():
+    from tablerag.ingest.structured import _fill_spanned
+
+    assert _fill_spanned(["", "EN", "-0.3"], ["Input voltage", "VIN", "-0.3"]) == ["Input voltage", "EN", "-0.3"]
+    assert _fill_spanned(["", "x"], ["12", "y"]) == ["", "x"]  # numbers are never carried down
+
+
+def test_text_below_a_table_comes_after_it(tmp_path):
+    from tablerag.pdf import read_page
+
+    class Box:
+        bbox = (0, 100, 50, 150)
+
+        def extract(self):
+            return [["a", "b"]]
+
+    class Text:
+        def crop(self, box):
+            self.box = box
+            return self
+
+        def extract_text(self):
+            return f"text {self.box[1]:.0f}"
+
+    class Page:
+        height, width, page_number = 300, 100, 1
+
+        def find_tables(self, table_settings):
+            return [Box()]
+
+        def filter(self, fn):
+            return Text()
+
+        def extract_words(self, **kw):
+            return []
+
+    kinds = [(k, v if k == "text" else "") for k, v in read_page(Page()).blocks]
+    assert kinds == [("text", "text 0"), ("table", ""), ("text", "text 150")]

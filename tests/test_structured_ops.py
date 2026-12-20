@@ -162,3 +162,15 @@ def test_financial_wording_is_not_a_column_operation():
         "What is the percentage change from the highest value in 2019?",
     ]:
         assert try_structured(q, [table]) is None, q
+
+
+def test_unrecovered_columns_are_not_computed_on():
+    broken = _table(
+        "PX-300", [["Input voltage", "-0.3 30", "V"], ["EN", "-0.3 6", ""]], headers=("Column 1", "MIN", "UNIT")
+    )
+    assert try_structured("What is the highest MIN?", [broken]) is None
+
+
+def test_a_maximum_for_a_named_thing_is_a_lookup_not_a_column_scan():
+    pins = _table("PX-400", [["VIN", "30"], ["EN", "6"]], headers=("Pin", "Max voltage [V]"), title="Ratings")
+    assert try_structured("What is the maximum voltage on the BOOT pin of the converter?", [pins]) is None

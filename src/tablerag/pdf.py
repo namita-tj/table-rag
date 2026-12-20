@@ -90,8 +90,14 @@ def read_page(page: Any) -> Page:
 
     items: list[tuple[float, str, Any]] = []
     text_page = page.filter(outside)
-    cuts = [0.0, *sorted(b[1] for b in boxes), float(page.height)]
-    for top, bottom in zip(cuts, cuts[1:], strict=False):
+    # text lives in the gaps between tables: from the bottom of one table to the top of the next
+    gaps: list[tuple[float, float]] = []
+    edge = 0.0
+    for top, bottom in sorted((b[1], b[3]) for b in boxes):
+        gaps.append((edge, top))
+        edge = max(edge, bottom)
+    gaps.append((edge, float(page.height)))
+    for top, bottom in gaps:
         if bottom - top >= 1:
             text = (text_page.crop((0, top, page.width, min(bottom, page.height))).extract_text() or "").strip()
             if text:
