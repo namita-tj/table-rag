@@ -59,6 +59,20 @@ def _headers(raw: list[str], width: int) -> list[str]:
     return out
 
 
+def _fill_spanned(values: list[str], above: list[str]) -> list[str]:
+    """A blank label cell left of the first filled cell belongs to the row above
+    (a merged cell: "Input voltage | VIN" then " | EN" is the input voltage of EN).
+    Only text labels are carried down, never numbers."""
+    first = next((i for i, v in enumerate(values) if v), len(values))
+    if not above or first == 0 or first >= len(values):
+        return values
+    out = list(values)
+    for i in range(first):
+        if above[i] and parse_number(above[i]) is None:
+            out[i] = above[i]
+    return out
+
+
 def _fmt(x: float) -> str:
     return str(int(x)) if x == int(x) else repr(x)
 
@@ -178,8 +192,11 @@ def ingest_structured(
         headers = _headers(b.header, width)
         table_id = f"{doc_id}:t{t_idx + 1}"
         rows = []
+        above: list[str] = []
         for r_idx, (cells, page_no) in enumerate(b.rows):
             values = [clean(c) for c in cells] + [""] * (width - len(cells))
+            values = _fill_spanned(values, above)
+            above = values
             label = next((v for v in values if v), "")
             rows.append(
                 StoredRow(f"{table_id}:r{r_idx + 1}", table_id, dict(zip(headers, values, strict=True)), page_no, label)

@@ -20,7 +20,7 @@
     "specqa": {
       "naive": {
         "ingestion": {
-          "seconds_per_page": 0.0131,
+          "seconds_per_page": 0.0094,
           "errors": 0,
           "first_error": null,
           "rows": 317,
@@ -47,38 +47,38 @@
           "found@4000": 1.0,
           "median_chars": 600
         },
-        "seconds": 2.0
+        "seconds": 1.5
       },
       "markdown": {
         "ingestion": {
-          "seconds_per_page": 0.0185,
+          "seconds_per_page": 0.0141,
           "errors": 0,
           "first_error": null,
           "rows": 317,
           "row_intact": 1.0,
           "row_with_context": 0.0,
           "chunks": 532,
-          "mean_chunk_chars": 121.0
+          "mean_chunk_chars": 113.9
         },
         "retrieval": {
-          "found@1000": 0.1861198738170347,
-          "found@2000": 0.49842271293375395,
+          "found@1000": 0.1892744479495268,
+          "found@2000": 0.5110410094637224,
           "found@4000": 0.9558359621451105,
-          "median_chars": 2019
+          "median_chars": 1980
         },
         "retrieval_cross_page": {
-          "found@1000": 0.3253968253968254,
-          "found@2000": 0.6666666666666666,
+          "found@1000": 0.3333333333333333,
+          "found@2000": 0.6825396825396826,
           "found@4000": 0.9761904761904762,
-          "median_chars": 1448
+          "median_chars": 1409
         },
         "retrieval_same_page": {
           "found@1000": 0.09424083769633508,
-          "found@2000": 0.387434554973822,
+          "found@2000": 0.39790575916230364,
           "found@4000": 0.9424083769633508,
-          "median_chars": 2365
+          "median_chars": 2323
         },
-        "seconds": 2.7
+        "seconds": 2.0
       },
       "camelot": {
         "ingestion": {
@@ -113,32 +113,32 @@
       },
       "ours": {
         "ingestion": {
-          "seconds_per_page": 0.0208,
+          "seconds_per_page": 0.0142,
           "errors": 0,
           "first_error": null,
           "rows": 317,
           "row_intact": 1.0,
           "row_with_context": 1.0,
           "chunks": 795,
-          "mean_chunk_chars": 267.8
+          "mean_chunk_chars": 263.4
         },
         "retrieval": {
-          "found@1000": 0.7728706624605678,
-          "found@2000": 0.9211356466876972,
+          "found@1000": 0.7665615141955836,
+          "found@2000": 0.9274447949526814,
           "found@4000": 1.0,
-          "median_chars": 417
+          "median_chars": 411
         },
         "retrieval_cross_page": {
-          "found@1000": 0.8174603174603174,
+          "found@1000": 0.8015873015873016,
           "found@2000": 0.8809523809523809,
           "found@4000": 1.0,
           "median_chars": 278
         },
         "retrieval_same_page": {
           "found@1000": 0.743455497382199,
-          "found@2000": 0.9476439790575916,
+          "found@2000": 0.9581151832460733,
           "found@4000": 1.0,
-          "median_chars": 443
+          "median_chars": 432
         },
         "structured_path": {
           "questions_taken": 192,
@@ -146,100 +146,100 @@
           "correct": 192,
           "precision": 1.0
         },
-        "seconds": 3.6
+        "seconds": 2.6
       },
       "ablate_no_context": {
         "ingestion": {
-          "seconds_per_page": 0.0226,
+          "seconds_per_page": 0.0135,
           "errors": 0,
           "first_error": null,
           "rows": 317,
           "row_intact": 1.0,
           "row_with_context": 0.0,
           "chunks": 795,
-          "mean_chunk_chars": 198.9
+          "mean_chunk_chars": 194.4
         },
         "retrieval": {
           "found@1000": 0.0031545741324921135,
-          "found@2000": 0.13564668769716087,
-          "found@4000": 0.580441640378549,
-          "median_chars": 3311
+          "found@2000": 0.19558359621451105,
+          "found@4000": 0.6214511041009464,
+          "median_chars": 3092
         },
         "retrieval_cross_page": {
           "found@1000": 0.007936507936507936,
-          "found@2000": 0.1984126984126984,
-          "found@4000": 0.6111111111111112,
-          "median_chars": 2819
+          "found@2000": 0.2857142857142857,
+          "found@4000": 0.6507936507936508,
+          "median_chars": 2639
         },
         "retrieval_same_page": {
           "found@1000": 0.0,
-          "found@2000": 0.09424083769633508,
-          "found@4000": 0.5602094240837696,
-          "median_chars": 3506
+          "found@2000": 0.13612565445026178,
+          "found@4000": 0.6020942408376964,
+          "median_chars": 3258
         },
-        "seconds": 3.6
+        "seconds": 2.3
       },
       "ablate_no_stitch": {
         "ingestion": {
-          "seconds_per_page": 0.0209,
+          "seconds_per_page": 0.0155,
           "errors": 0,
           "first_error": null,
           "rows": 317,
-          "row_intact": 0.9873817034700315,
-          "row_with_context": 0.9873817034700315,
-          "chunks": 878,
-          "mean_chunk_chars": 260.0
+          "row_intact": 1.0,
+          "row_with_context": 1.0,
+          "chunks": 890,
+          "mean_chunk_chars": 255.9
         },
         "retrieval": {
-          "found@1000": 0.7097791798107256,
-          "found@2000": 0.8927444794952681,
-          "found@4000": 0.9873817034700315,
-          "median_chars": 457
+          "found@1000": 0.7129337539432177,
+          "found@2000": 0.9022082018927445,
+          "found@4000": 1.0,
+          "median_chars": 442
         },
         "retrieval_cross_page": {
-          "found@1000": 0.7936507936507936,
-          "found@2000": 0.8809523809523809,
-          "found@4000": 0.9682539682539683,
-          "median_chars": 364
+          "found@1000": 0.8015873015873016,
+          "found@2000": 0.9047619047619048,
+          "found@4000": 1.0,
+          "median_chars": 334
         },
         "retrieval_same_page": {
           "found@1000": 0.6544502617801047,
           "found@2000": 0.900523560209424,
           "found@4000": 1.0,
-          "median_chars": 609
+          "median_chars": 626
         },
-        "seconds": 3.9
+        "seconds": 2.7
       },
       "ablate_rows_only": {
         "ingestion": {
-          "seconds_per_page": 0.0214,
+          "seconds_per_page": 0.0141,
           "errors": 0,
           "first_error": null,
           "rows": 317,
           "row_intact": 1.0,
           "row_with_context": 1.0,
           "chunks": 619,
-          "mean_chunk_chars": 233.7
+          "mean_chunk_chars": 228.0
         },
         "retrieval": {
-          "found@1000": 0.7570977917981072,
-          "found@2000": 0.9274447949526814,
+          "found@1000": 0.7539432176656151,
+          "found@2000": 0.9305993690851735,
           "found@4000": 1.0,
-          "median_chars": 410
+          "median_chars": 398
         },
         "retrieval_cross_page": {
-          "found@1000": 0.7936507936507936,
+          "found@1000": 0.7857142857142857,
           "found@2000": 0.8809523809523809,
           "found@4000": 1.0,
-          "median_chars": 277
+          "median_chars": 278
         },
         "retrieval_same_page": {
           "found@1000": 0.7329842931937173,
-          "found@2000": 0.9581151832460733,
+          "found@2000": 0.9633507853403142,
           "found@4000": 1.0,
-          "median_chars": 431
+          "median_chars": 415
         },
-        "seconds": 3.3
+        "seconds": 2.2
       },
       "_questions": 445
     }

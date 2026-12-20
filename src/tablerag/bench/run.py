@@ -84,7 +84,8 @@ def cached_ingest(name: str, pdf: Path, cache: Path | None) -> IngestResult:
     fn = ingester(name)
     if cache is None:
         return fn(pdf)
-    key = hashlib.sha256(pdf.read_bytes()).hexdigest()[:16]
+    code = b"".join(p.read_bytes() for p in sorted(Path(__file__).parents[1].rglob("*.py")) if "bench" not in p.parts)
+    key = hashlib.sha256(pdf.read_bytes() + code).hexdigest()[:16]
     f = cache / f"ingest-{name}-{pdf.stem}-{key}.pkl"
     if f.exists():
         return pickle.loads(f.read_bytes())  # noqa: S301  (our own cache file)
