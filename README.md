@@ -55,6 +55,28 @@ Financial reports are harder, because most questions need a calculation, but it'
 *Precision* is the share of answers that are right, counting only the questions it did answer.
 The setup, all methods and the limits of the comparison are in [docs/benchmark.md](docs/benchmark.md).
 
+#### On real datasheets
+The numbers above are on my synthetic benchmark. I also ran 50 hand-checked questions on 4 real TI and ST
+datasheets, with a local 7B reader (Qwen2.5-7B through Ollama) and plain BM25 search.
+
+| Method | Retrieval at 2000 chars | Correct | Wrong | Precision when answered |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed-size chunks | 86% | 62% | 36% | 63.3% |
+| Per-page markdown tables | 68% | 48% | 32% | 60.0% |
+| **table-rag** | **88%** | **64%** | **32%** | **66.7%** |
+
+The lead is small: two points on retrieval and two on correct answers, on 50 questions. Before I fixed ingestion,
+table-rag got 50% correct here, below the plain chunks. Details in [results/real-ollama-fixed](results/real-ollama-fixed/summary.md).
+
+#### What breaks
+- **Borderless tables.** TI datasheets often have no ruled lines. That was the original failure: rows came out
+  without labels or headers, and the table was worse than plain text. Fixing how text and merged cells are ordered
+  brought it to par and slightly past.
+- **The extra layers do nothing here yet.** With and without verification, and with and without exact calculations,
+  the scores are the same on real PDFs. The gain comes from better parsing, not from those layers.
+- **Comparison questions.** 0% for every method, mine included. There are only 3 of them, so it's a hint, not a result.
+- **Small test.** 50 questions, 4 PDFs and one local 7B model. Treat the gap to plain chunks as "roughly equal, a bit better".
+
 ### 🚀 Quick start
 Needs Python 3.11 or newer.
 
