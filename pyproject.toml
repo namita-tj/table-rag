@@ -22,7 +22,7 @@ tablerag = "tablerag.cli:main"
 gpu = ["sentence-transformers>=3", "transformers>=4.44", "accelerate>=0.33", "datasets>=2.20"]
 # Other ingestion methods compared in the benchmark
 baselines = ["camelot-py>=1.0", "docling>=2.40"]
-dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "ruff==0.17.6", "numpy>=1.26"]
+dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "ruff==0.17.8", "numpy>=1.26"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
